@@ -225,7 +225,7 @@ footer{text-align:center;color:var(--tx3);font-size:11.5px;padding:18px 14px 0;l
   <div id="vAdmin" style="display:none">
     <div class="statGrid">
       <div class="sg"><b id="stPart">0</b><span>部位数</span></div>
-      <div class="sg"><b id="stFull">0%</b><span>报齐率</span></div>
+      <div class="sg"><b id="stFull">—</b><span>一次上传通过率</span></div>
       <div class="sg"><b id="stPhoto">0</b><span>照片数</span></div>
       <div class="sg red"><b id="stRedo">0</b><span>需重传</span></div>
     </div>
@@ -966,7 +966,13 @@ function renderAdminStats(){
     });
   });
   $('stPart').textContent=tot;
-  $('stFull').textContent=tot?Math.round(full/tot*100)+'%':'0%';
+  var audited=0,pass1=0;
+  subs.forEach(function(x){
+    if(!(x.ph||[]).length)return;
+    if(x.st==='ok'){audited++;pass1++}
+    else if(x.st==='redo'||x.st==='p_redo'||x.st==='pending'||x.st==='p_ok'){audited++}
+  });
+  $('stFull').textContent=audited?Math.round(pass1/audited*100)+'%':'—';
   $('stPhoto').textContent=photos;
   $('stRedo').textContent=redo;
 }
