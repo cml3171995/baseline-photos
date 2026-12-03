@@ -948,7 +948,7 @@ async function loadAdmin(showTip){
   loading();
   VIEW_BATCH=(activeBatch()||{}).id||VIEW_BATCH;
   renderAdminStats();renderBatchChips();renderBatchList();renderProjList();renderPartsAdmin();
-  if(TAB==='mx')renderMx();if(TAB==='wall')renderWall();
+  if(TAB==='mx')renderMx();if(TAB==='wall')renderWall();renderExpClean();
   if(showTip)toast('已刷新');
 }
 function batchById(id){for(var i=0;i<(DATA.batches||[]).length;i++)if(DATA.batches[i].id===id)return DATA.batches[i];return null}
@@ -984,6 +984,7 @@ function switchTab(t){
   $('paneWall').style.display=t==='wall'?'block':'none';
   $('paneCfg').style.display=t==='cfg'?'block':'none';
   if(t==='mx')renderMx();if(t==='wall')renderWall();if(t==='cfg'){renderBatchList();renderProjList();renderPartsAdmin()}
+  if(t==='cfg')renderExpClean();
 }
 function renderMx(){
   var b=batchById(VIEW_BATCH);var box=$('paneMx');
