@@ -129,6 +129,8 @@ textarea.inp:focus,input.inp:focus{border-color:var(--blue)}
 .dg.pok{background:linear-gradient(135deg,#5fc493,#3ba877)}
 .dg.pend{background:linear-gradient(135deg,#4a90d9,#2f6fbb)}
 .badge.pok{background:#e5f3ec;color:#2c8c62}
+.badge.na{background:#e3ecf5;color:#5b7a99}
+.dg.na{background:linear-gradient(135deg,#7d97b5,#5f7b99);color:#fff}
 .chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;margin-bottom:12px;-webkit-overflow-scrolling:touch}
 .chips::-webkit-scrollbar{display:none}
 .chip{flex-shrink:0;font-size:13px;font-weight:600;border-radius:99px;padding:7px 15px;background:#fff;border:1.5px solid var(--line);color:var(--tx2)}
@@ -181,7 +183,6 @@ footer{text-align:center;color:var(--tx3);font-size:11.5px;padding:18px 14px 0;l
 .pPour{font-size:12px;color:var(--tx2);margin-top:3px}
 .partGo{flex-shrink:0;align-self:center;background:linear-gradient(135deg,var(--blue),#0a72cf);color:#fff;font-size:13.5px;font-weight:600;border-radius:99px;padding:9px 17px;box-shadow:0 3px 8px rgba(0,91,172,.28)}
 </style>
-<script src="jszip.min.js"></script>
 </head>
 <body>
 
@@ -203,7 +204,6 @@ footer{text-align:center;color:var(--tx3);font-size:11.5px;padding:18px 14px 0;l
         <div class="secT"><b id="batchName2">—</b><span id="progTxt2" style="font-weight:700;color:var(--blue)"></span></div>
         <div class="progWrap"><div class="num" id="progNum2">0<small>/0</small></div><div class="pbar"><i id="progI2" style="width:0%"></i></div></div>
         <div class="progTip" id="progTip2">每个工程部位均需按底线做法清单逐项上传现场照片</div>
-        <button class="ghostBtn" style="margin-top:10px" onclick="projExport()">⬇ 导出本项目照片（按月）</button>
       </div>
       <div class="secT"><b>工程部位</b><button class="addLink" onclick="openAddPart()">＋ 添加工程部位</button></div>
       <div id="partList"></div>
@@ -225,7 +225,7 @@ footer{text-align:center;color:var(--tx3);font-size:11.5px;padding:18px 14px 0;l
   <div id="vAdmin" style="display:none">
     <div class="statGrid">
       <div class="sg"><b id="stPart">0</b><span>部位数</span></div>
-      <div class="sg"><b id="stFull">—</b><span>一次上传通过率</span></div>
+      <div class="sg"><b id="stFull">0%</b><span>报齐率</span></div>
       <div class="sg"><b id="stPhoto">0</b><span>照片数</span></div>
       <div class="sg red"><b id="stRedo">0</b><span>需重传</span></div>
     </div>
@@ -250,9 +250,6 @@ footer{text-align:center;color:var(--tx3);font-size:11.5px;padding:18px 14px 0;l
       <button class="mBtn" onclick="openDupeScan()"><span>🔍 AI照片查重<span class="desc">指纹比对全部照片，识别重复使用/一图多部位</span></span><span class="arr">›</span></button>
       <button class="mBtn" onclick="copyUrge()"><span>📋 一键催报<span class="desc">生成未报齐项目名单，复制后发工作群</span></span><span class="arr">›</span></button>
       <button class="mBtn" onclick="exportCSV()"><span>⬇ 导出上报清单(CSV)<span class="desc">含照片链接，建议电脑端打开后使用</span></span><span class="arr">›</span></button>
-      <div class="secT" style="margin-top:16px"><b>照片导出与清理</b></div>
-      <div id="expCleanBox"></div>
-      <div id="expLogBox" style="margin-top:10px"></div>
       <button class="ghostBtn" onclick="loadAdmin(true)">↻ 刷新云端数据</button>
     </div>
   </div>
@@ -397,7 +394,7 @@ var CUR_PART='';
 var ROLE='';
 var PASS='8888';
 var SH_ENABLED=false; // 项目审核端开关：true=恢复三级审核
-function stName(st){return st==='ok'?'复核合格':st==='p_ok'?'初审通过':(st==='redo'||st==='p_redo')?'需重传':st==='pending'?'待初审':'未上报'}
+function stName(st){return st==='ok'?'复核合格':st==='p_ok'?'初审通过':(st==='redo'||st==='p_redo')?'需重传':st==='pending'?'待初审':st==='na_ok'?'不涉及·已通过':st==='na_pending'?'不涉及·待审核':st==='na_redo'?'不涉及·被驳回':'未上报'}
 function allItems(b){
   if(b&&b.groups)return (function(){var a=[];b.groups.forEach(function(g){(g.items||[]).forEach(function(it){a.push(it)})});return a})();
   return (b&&b.items)||[];
@@ -514,13 +511,6 @@ async function ghGet(path){
   if(r.status===404)return null;
   if(!r.ok)throw new Error('读取云端失败 '+r.status);
   return r.json();
-}
-async function ghDel(path,msg){
-  var j=await ghGet(path);
-  if(!j)return;
-  var body={message:msg||'delete '+path,sha:j.sha,branch:'main'};
-  var r=await fetch(API+path,{method:'DELETE',headers:Object.assign({'Content-Type':'application/json'},ghHeaders()),body:JSON.stringify(body)});
-  if(!r.ok&&r.status!==404)throw new Error('删除失败 '+r.status);
 }
 async function ghPutRaw(path,blob,msg){ // 二进制
   var buf=await blob.arrayBuffer(),u=new Uint8Array(buf),bin='',CH=8192;
@@ -656,8 +646,19 @@ function renderPartView(){
   (g.items||[]).forEach(function(it){
     gi++;var ix=gi-1;
     var s=subOf(b.id,CUR_PROJ,CUR_PART,it);
-    var cls='',badge='<span class="badge wait">待上报</span>',meta='',mid='',btn='<button class="actBtn" onclick="openUpload(\''+esc(it)+'\')">去上报</button>';
-    if(s){
+    var na=naOf(b.id,CUR_PROJ,CUR_PART,it);
+    var cls='',badge='<span class="badge wait">待上报</span>',meta='',mid='',btn='<button class="actBtn" onclick="openUpload(\''+esc(it)+'\')">去上报</button><button class="actBtn ghost" style="margin-left:6px" onclick="applyNA(\''+esc(it)+'\')">不涉及</button>';
+    if(na&&(na.st==='na_pending'||na.st==='na_ok')){
+      cls='done';done++;
+      if(na.st==='na_pending'){badge='<span class="badge pok">不涉及申请 · 待审核</span>';meta='提交于 '+esc(shortTs(na.ts))}
+      else{badge='<span class="badge na">不涉及 ✓</span>';meta='审核通过 '+esc(shortTs(na.rv||na.ts))}
+      btn='<button class="actBtn ghost" onclick="openDetail(\''+esc(CUR_PROJ)+'\',\''+esc(CUR_PART)+'\',\''+esc(it)+'\')">查看</button>';
+    }else if(na&&na.st==='na_redo'){
+      cls='redo';badge='<span class="badge redo">不涉及被驳回</span>';
+      meta='驳回时间：'+esc(shortTs(na.rv||na.ts));
+      mid='<div class="note">⚠ '+esc(na.rv||'不涉及申请不符合要求，请重新申请或直接上传照片')+'</div>';
+      btn='<button class="actBtn" onclick="applyNA(\''+esc(it)+'\')">重新申请</button><button class="actBtn ghost" style="margin-left:6px" onclick="openUpload(\''+esc(it)+'\')">去上报</button>';
+    }else if(s){
       var n=(s.ph||[]).length;
       if(s.st==='redo'||s.st==='p_redo'){
         cls='redo';badge='<span class="badge redo">需重传</span>';
@@ -683,6 +684,20 @@ function renderPartView(){
   $('progI').style.width=pc+'%';
   $('progTxt').textContent='完成 '+pc+'%';
   $('progTip').textContent=done>=total?'🎉 本批次已全部上报，感谢配合！':'已完成项自动打勾，未完成项点击"去上报"现场拍摄';
+}
+
+/* ============ 不涉及申请 ============ */
+async function applyNA(item){
+  if(ROLE!=='up'){return}
+  if(!confirm('确定申请「'+item+'」不涉及吗？提交后由分公司审核，通过后该项无需上传照片。'))return;
+  var b=activeBatch();if(!b)return;
+  var ex=naOf(b.id,CUR_PROJ,CUR_PART,item);
+  if(ex&&ex.st==='na_pending'){toast('该项已有待审核的申请');return}
+  loading('提交申请…');
+  try{
+    await saveData(function(o){o.nas=o.nas||[];o.nas=o.nas.filter(function(x){return !(x.b===b.id&&x.p===CUR_PROJ&&x.part===CUR_PART&&x.item===item)});o.nas.push({id:'na'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),b:b.id,p:CUR_PROJ,part:CUR_PART,item:item,st:'na_pending',ts:nowStr(),rv:''})},'不涉及申请 '+item);
+    loading();toast('✅ 已提交，等待分公司审核');renderPartView();
+  }catch(e){loading();toast('提交失败：'+esc(e.message||e))}
 }
 
 /* ============ 上报 ============ */
@@ -797,7 +812,24 @@ function openDetail(projCode,partId,item){
   DT={sub:s,proj:projCode,part:partId,item:item};
   $('dtTitle').textContent=item;
   $('dtSub').textContent=(p?p.name:projCode)+(pt?(' · '+pt.name):'')+(s?(' · 提交于 '+shortTs(s.ts)+(s.note?(' · '+s.note):'')):' · 尚未上报');
-  if(!s){$('dtBody').innerHTML='<div class="empty"><div class="big">📭</div>该部位尚未上报此项</div>';$('dtAdmin').innerHTML='';showMask('mDetail');return}
+  if(!s){
+    var na0=naOf(b.id,projCode,partId,item);
+    if(!na0){$('dtBody').innerHTML='<div class="empty"><div class="big">📭</div>该部位尚未上报此项</div>';$('dtAdmin').innerHTML='';showMask('mDetail');return}
+    DT={sub:null,na:na0,proj:projCode,part:partId,item:item};
+    $('dtSub').textContent=(p?p.name:projCode)+(pt?(' · '+pt.name):'')+' · 提交于 '+shortTs(na0.ts);
+    var bodyNa='';
+    if(na0.st==='na_pending')bodyNa='<div style="font-size:13.5px;background:#eef4fb;color:#3a6ea5;border-radius:10px;padding:11px 13px;margin-top:8px">🕒 <b>不涉及申请 · 待分公司审核</b><br><span style="font-size:12.5px;color:#7d90a5">通过后该项无需上传照片</span></div>';
+    else if(na0.st==='na_ok')bodyNa='<div style="font-size:13.5px;background:var(--okbg);color:var(--ok);border-radius:10px;padding:11px 13px;margin-top:8px">✔ <b>不涉及（审核通过）</b></div>';
+    else bodyNa='<div class="note" style="font-size:13px;color:var(--bad);background:var(--badbg);border-radius:10px;padding:9px 12px;margin-top:10px">⚠ 不涉及申请被驳回：'+esc(na0.rv||'不符合要求')+'</div>';
+    $('dtBody').innerHTML=bodyNa;
+    var ab='';
+    if(ROLE==='admin'&&na0.st==='na_pending')ab='<div class="rowBtns"><button class="rbOk" onclick="reviewNA(\''+esc(projCode)+'\',\''+esc(partId)+'\',\''+esc(item)+'\',\'na_ok\')">✔ 通过不涉及</button><button class="rbRedo" onclick="reviewNA(\''+esc(projCode)+'\',\''+esc(partId)+'\',\''+esc(item)+'\',\'na_redo\')">✘ 驳回申请</button></div>';
+    else if(ROLE==='admin'&&na0.st==='na_ok')ab='<button class="ghostBtn" style="width:100%" onclick="cancelNA(\''+esc(projCode)+'\',\''+esc(partId)+'\',\''+esc(item)+'\')">撤销不涉及（恢复需上传）</button>';
+    if(projCode===CUR_PROJ&&ROLE==='up'&&na0.st==='na_redo')ab='<button class="ghostBtn" style="width:100%" onclick="applyNA(\''+esc(item)+'\')">重新申请不涉及</button>';
+    if(ab&&(na0.st==='na_pending'||na0.st==='na_redo'))ab+='<textarea class="inp" id="rvNote" rows="2" placeholder="审核意见（驳回时建议填写原因）" style="margin-top:9px">'+esc(na0.rv||'')+'</textarea>';
+    $('dtAdmin').innerHTML=ab;
+    showMask('mDetail');return;
+  }
   $('dtBody').innerHTML='<div class="thumbs" style="margin-top:2px">'+s.ph.map(function(x,i){return '<img src="'+x.t+'" onerror="imgErr(this)" style="width:30%;height:auto;aspect-ratio:1" onclick="openViewerPhotos(\''+esc(projCode)+'\',\''+esc(partId)+'\',\''+esc(item)+'\','+i+')">'}).join('')+'</div>'+
     ((s.st==='redo'||s.st==='p_redo')?'<div class="note" style="font-size:13px;color:var(--bad);background:var(--badbg);border-radius:10px;padding:9px 12px;margin-top:10px">⚠ 需重传：'+esc(s.rv||'不符合要求')+'</div>':
      s.st==='ok'?'<div style="font-size:13px;color:var(--ok);margin-top:10px;font-weight:700">✔ 复核合格</div>':
@@ -823,6 +855,27 @@ async function review(projCode,partId,item,st){
     renderAdminStats();
     if(TAB==='mx')renderMx();if(TAB==='wall')renderWall();
   }catch(e){loading();toast('保存失败：'+esc(e.message||e))}
+}
+
+async function reviewNA(projCode,partId,item,st){
+  var b=activeBatch();if(!b)return;
+  var note=($('rvNote')&&$('rvNote').value.trim())||'';
+  loading('保存审核…');
+  try{
+    await saveData(function(o){o.nas=o.nas||[];for(var k=0;k<o.nas.length;k++)if(o.nas[k].b===b.id&&o.nas[k].p===projCode&&o.nas[k].part===partId&&o.nas[k].item===item){o.nas[k].st=st;o.nas[k].rv=note||o.nas[k].rv}},'不涉及审核 '+item+' '+st);
+    loading();hideMask('mDetail');toast(st==='na_ok'?'已通过不涉及申请':'已驳回申请');
+    renderAdminStats();if(TAB==='mx')renderMx();if(TAB==='wall')renderWall();
+  }catch(e){loading();toast('保存失败：'+esc(e.message||e))}
+}
+async function cancelNA(projCode,partId,item){
+  if(!confirm('撤销后该项目需重新上传此项照片，确定撤销？'))return;
+  var b=activeBatch();if(!b)return;
+  loading('撤销中…');
+  try{
+    await saveData(function(o){o.nas=(o.nas||[]).filter(function(x){return !(x.b===b.id&&x.p===projCode&&x.part===partId&&x.item===item)})},'撤销不涉及 '+item);
+    loading();hideMask('mDetail');toast('已撤销，该项目需重新上传');
+    renderAdminStats();if(TAB==='mx')renderMx();if(TAB==='wall')renderWall();
+  }catch(e){loading();toast('操作失败：'+esc(e.message||e))}
 }
 
 /* ============ 大图查看 ============ */
@@ -876,7 +929,6 @@ function doLogin(){
   var u=$('loginUser').value.trim().toUpperCase(),p=$('loginPass').value;
   var r=roleOf(u);
   if(!r){toast('账号不存在，请核对');return}
-  if(r.role==='sh'){toast('审核端已暂时下线，照片上传后由分公司监管端直接审核');return}
   if(p!==PASS){toast('密码不正确');return}
   sessionStorage.setItem('dx_role',r.role);
   sessionStorage.setItem('dx_proj',r.proj||'');
@@ -948,11 +1000,12 @@ async function loadAdmin(showTip){
   loading();
   VIEW_BATCH=(activeBatch()||{}).id||VIEW_BATCH;
   renderAdminStats();renderBatchChips();renderBatchList();renderProjList();renderPartsAdmin();
-  if(TAB==='mx')renderMx();if(TAB==='wall')renderWall();renderExpClean();
+  if(TAB==='mx')renderMx();if(TAB==='wall')renderWall();
   if(showTip)toast('已刷新');
 }
 function batchById(id){for(var i=0;i<(DATA.batches||[]).length;i++)if(DATA.batches[i].id===id)return DATA.batches[i];return null}
 function batchSubs(bid){var a=[];for(var i=0;i<(DATA.subs||[]).length;i++)if(DATA.subs[i].b===bid)a.push(DATA.subs[i]);return a}
+function naOf(bid,pid,part,item){var a=null;for(var i=0;i<(DATA.nas||[]).length;i++){var x=DATA.nas[i];if(x.b===bid&&x.p===pid&&x.part===part&&x.item===item)a=x}return a}
 function renderAdminStats(){
   var b=batchById(VIEW_BATCH)||activeBatch()||{};
   var items=allItems(b),projs=DATA.projects||[],subs=batchSubs(b.id||''),parts=DATA.parts||[];
@@ -961,18 +1014,12 @@ function renderAdminStats(){
     parts.filter(function(x){return x.proj===p.code}).forEach(function(pt){
       tot++;var ok=0;
       items.forEach(function(it){var s=null;subs.forEach(function(x){if(x.p===p.code&&x.part===pt.id&&x.item===it){s=x;if(x.ph)x.ph.forEach(function(){photos++})}});
-        if(s&&s.st==='ok')ok++;if(s&&(s.st==='redo'||s.st==='p_redo'))redo++});
+        if(s&&s.st==='ok')ok++;if(s&&(s.st==='redo'||s.st==='p_redo'))redo++;if(!s){var na=naOf(b.id||'',p.code,pt.id,it);if(na&&na.st==='na_ok')ok++}});
       if(items.length&&ok>=items.length)full++;
     });
   });
   $('stPart').textContent=tot;
-  var audited=0,pass1=0;
-  subs.forEach(function(x){
-    if(!(x.ph||[]).length)return;
-    if(x.st==='ok'){audited++;pass1++}
-    else if(x.st==='redo'||x.st==='p_redo'||x.st==='pending'||x.st==='p_ok'){audited++}
-  });
-  $('stFull').textContent=audited?Math.round(pass1/audited*100)+'%':'—';
+  $('stFull').textContent=tot?Math.round(full/tot*100)+'%':'0%';
   $('stPhoto').textContent=photos;
   $('stRedo').textContent=redo;
 }
@@ -990,13 +1037,12 @@ function switchTab(t){
   $('paneWall').style.display=t==='wall'?'block':'none';
   $('paneCfg').style.display=t==='cfg'?'block':'none';
   if(t==='mx')renderMx();if(t==='wall')renderWall();if(t==='cfg'){renderBatchList();renderProjList();renderPartsAdmin()}
-  if(t==='cfg')renderExpClean();
 }
 function renderMx(){
   var b=batchById(VIEW_BATCH);var box=$('paneMx');
   if(!b){box.innerHTML='<div class="card empty"><div class="big">📭</div>暂无批次</div>';return}
   var items=allItems(b),subs=batchSubs(b.id);
-  var html='<div style="font-size:12px;color:#8a97a8;margin:2px 2px 10px;display:flex;gap:10px;flex-wrap:wrap"><span><span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:linear-gradient(135deg,#1fae6a,#189a58)"></span> 已合格</span><span><span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:linear-gradient(135deg,#4a90d9,#2f6fbb)"></span> 已上报待审</span><span><span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:linear-gradient(135deg,#e05a55,#d64541)"></span> 需重传</span><span><span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:#e8eef6"></span> 未上报</span></div>';
+  var html='<div style="font-size:12px;color:#8a97a8;margin:2px 2px 10px;display:flex;gap:10px;flex-wrap:wrap"><span><span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:linear-gradient(135deg,#1fae6a,#189a58)"></span> 已合格</span><span><span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:linear-gradient(135deg,#4a90d9,#2f6fbb)"></span> 已上报待审</span><span><span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:linear-gradient(135deg,#e05a55,#d64541)"></span> 需重传</span><span><span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:linear-gradient(135deg,#7d97b5,#5f7b99)"></span> 不涉及</span><span><span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:#e8eef6"></span> 未上报</span></div>';
   (DATA.projects||[]).forEach(function(p){
     var pts=(DATA.parts||[]).filter(function(x){return x.proj===p.code});
     var rows='';
@@ -1007,8 +1053,11 @@ function renderMx(){
         if(s&&s.st==='ok'){ok++;cells+='<div class="dg ok" onclick="openDetail(\''+esc(p.code)+'\',\''+esc(pt.id)+'\',\''+esc(it)+'\')">✓</div>'}
         else if(s&&s.st==='p_ok'){cells+='<div class="dg pok" onclick="openDetail(\''+esc(p.code)+'\',\''+esc(pt.id)+'\',\''+esc(it)+'\')">✓</div>'}
         else if(s&&(s.st==='redo'||s.st==='p_redo')){rd++;cells+='<div class="dg redo" onclick="openDetail(\''+esc(p.code)+'\',\''+esc(pt.id)+'\',\''+esc(it)+'\')">!</div>'}
-        else if(s){pd++;cells+='<div class="dg pend" onclick="openDetail(\''+esc(p.code)+'\',\''+esc(pt.id)+'\',\''+esc(it)+'\')">'+(s.ph||[]).length+'</div>'}
-        else cells+='<div class="dg" onclick="openDetail(\''+esc(p.code)+'\',\''+esc(pt.id)+'\',\''+esc(it)+'\')">·</div>';
+        else{var na=naOf(b.id,p.code,pt.id,it);
+          if(na&&na.st==='na_ok'){ok++;cells+='<div class="dg na" onclick="openDetail(\''+esc(p.code)+'\',\''+esc(pt.id)+'\',\''+esc(it)+'\')">NA</div>'}
+          else if(na&&na.st==='na_pending'){pd++;cells+='<div class="dg pend" onclick="openDetail(\''+esc(p.code)+'\',\''+esc(pt.id)+'\',\''+esc(it)+'\')">申</div>'}
+          else if(na&&na.st==='na_redo'){rd++;cells+='<div class="dg redo" onclick="openDetail(\''+esc(p.code)+'\',\''+esc(pt.id)+'\',\''+esc(it)+'\')">N</div>'}
+          else cells+='<div class="dg" onclick="openDetail(\''+esc(p.code)+'\',\''+esc(pt.id)+'\',\''+esc(it)+'\')">·</div>'}
       });
       var full=items.length&&ok>=items.length;
       rows+='<div class="partRow"><div class="prHead"><div class="prName">'+(full?'✅ ':rd?'⚠️ ':'')+esc(pt.name)+'<span class="prDate">'+esc(pt.pour||'')+'</span></div><div class="fin'+(full?' full':'')+'">'+ok+'/'+items.length+(pd?(' · 待审'+pd):'')+(full?' 报齐':'')+'</div></div><div class="dotGrid">'+cells+'</div></div>';
@@ -1021,7 +1070,6 @@ function renderWall(){
   var b=batchById(VIEW_BATCH);var box=$('paneWall');
   if(!b){box.innerHTML='<div class="card empty"><div class="big">📭</div>暂无批次</div>';return}
   var items=allItems(b),subs=batchSubs(b.id);
-  window._expSet=exportedSet();
   window._wall={items:items,subs:subs};
   var chips='<div class="chips">'+items.map(function(it,i){return '<button class="chip'+(i===0?' on':'')+'" onclick="wallItem(this,\''+esc(it)+'\')">'+esc(it)+'</button>'}).join('')+'</div>';
   box.innerHTML=chips+'<div id="wallBody"></div>';
@@ -1038,135 +1086,12 @@ function wallRender(item){
       var s=null;subs.forEach(function(x){if(x.p===p.code&&x.part===pt.id&&x.item===item)s=x});
       if(!s||!(s.ph||[]).length)return;
       html+='<div class="wallGroup">'+esc(p.name)+' · '+esc(pt.name)+'</div><div class="wall">'+s.ph.map(function(x,i){
-        var isExp=window._expSet&&window._expSet[x.f];
-        return '<div class="wp"'+(isExp?' style="outline:2px solid #2c8c62;outline-offset:-2px;border-radius:8px"':'')+'><img src="'+x.t+'" loading="lazy" onerror="imgErr(this)" onclick="openViewerPhotos(\''+esc(p.code)+'\',\''+esc(pt.id)+'\',\''+esc(item)+'\','+i+')">'+(isExp?'<span class="rk" style="background:#2c8c62">已导出</span>':'')+(s.st==='ok'?'<span class="rk ok">合格</span>':(s.st==='redo'||s.st==='p_redo')?'<span class="rk redo">重传</span>':s.st==='p_ok'?'<span class="rk" style="background:#3ba877">待复核</span>':'')+'<div class="cap">'+esc(shortTs(s.ts))+(s.note?(' · '+esc(s.note)):'')+'</div></div>';
+        return '<div class="wp"><img src="'+x.t+'" loading="lazy" onerror="imgErr(this)" onclick="openViewerPhotos(\''+esc(p.code)+'\',\''+esc(pt.id)+'\',\''+esc(item)+'\','+i+')">'+(s.st==='ok'?'<span class="rk ok">合格</span>':(s.st==='redo'||s.st==='p_redo')?'<span class="rk redo">重传</span>':s.st==='p_ok'?'<span class="rk" style="background:#3ba877">待复核</span>':'')+'<div class="cap">'+esc(shortTs(s.ts))+(s.note?(' · '+esc(s.note)):'')+'</div></div>';
       }).join('')+'</div>';
     });
   });
   $('wallBody').innerHTML=html||'<div class="card empty"><div class="big">🖼️</div>该做法项暂无照片</div>';
 }
-/* ============ 照片导出与清理 ============ */
-function subMonth(s){var d=new Date(String(s.ts||'').replace(/-/g,'/'));return isNaN(d)?'':d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')}
-function allMonths(){var set={};(DATA.subs||[]).forEach(function(s){var m=subMonth(s);if(m)set[m]=1});return Object.keys(set).sort().reverse()}
-function exportedSet(){var set={};(DATA.explog||[]).forEach(function(e){(e.files||[]).forEach(function(f){set[f]=1})});return set}
-function monthStats(m){
-  var tot=0,exp=0,byProj={};
-  (DATA.subs||[]).forEach(function(s){
-    if(subMonth(s)!==m)return;
-    (s.ph||[]).forEach(function(x){tot++;if(exportedSet()[x.f])exp++;var p=projByCode(s.p);var nm=p?p.name:s.p;byProj[nm]=(byProj[nm]||0)+1});
-  });
-  return {tot:tot,exp:exp,byProj:byProj};
-}
-function renderExpClean(){
-  var box=$('expCleanBox');if(!box)return;
-  var ms=allMonths();
-  if(!ms.length){box.innerHTML='<div class="hint">暂无照片数据</div>';$('expLogBox').innerHTML='';return}
-  var html='<div class="hint">按月导出照片（zip，按项目/部位/做法归档）。<b style="color:#c0392b">仅分公司端可清理，且只能清理已导出过的照片</b></div>';
-  html+='<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0">'+ms.map(function(m,i){
-    return '<button class="chip'+(i===0?' on':'')+'" onclick="expPickMonth(this,\''+m+'\')">'+m+'</button>';
-  }).join('')+'</div><div id="expMonthDetail"></div>';
-  box.innerHTML=html;
-  expPickMonth(box.querySelector('.chip'),ms[0]);
-  var lg=(DATA.explog||[]).slice().reverse();
-  $('expLogBox').innerHTML=lg.length?'<div class="hint" style="margin-top:6px"><b>导出记录</b></div>'+lg.map(function(e){
-    return '<div style="font-size:12.5px;color:#5a6b7c;padding:5px 0;border-bottom:1px dashed #e3ecf5">🗓 '+esc(e.m)+' · '+e.count+'张 · '+esc(e.ts||'')+(e.by?(' · '+esc(e.by)):'')+'</div>';
-  }).join(''):'';
-}
-function expPickMonth(btn,m){
-  var ch=btn.parentNode.querySelectorAll('.chip');for(var i=0;i<ch.length;i++)ch[i].classList.remove('on');
-  btn.classList.add('on');
-  window._expM=m;
-  var st=monthStats(m);
-  var bys=Object.keys(st.byProj).map(function(k){return esc(k)+' '+st.byProj[k]+'张'}).join('，');
-  $('expMonthDetail').innerHTML=
-    '<div style="font-size:13px;color:#5a6b7c;margin:6px 0">该月共 <b>'+st.tot+'</b> 张照片（'+bys+'），其中已导出 <b style="color:#2c8c62">'+st.exp+'</b> 张</div>'
-    +'<div style="display:flex;gap:8px;flex-wrap:wrap">'
-    +'<button class="priBtn" style="padding:10px 16px;font-size:13.5px" onclick="doExportMonth()"'+(st.tot?'':' disabled')+'>⬇ 导出 '+m+' 照片</button>'
-    +'<button class="ghostBtn" style="padding:10px 16px;font-size:13.5px;color:#c0392b" onclick="doCleanMonth()"'+((st.tot&&st.exp===st.tot&&st.tot>0)?'':' disabled')+'>🗑 清理已导出照片</button>'
-    +'</div>'
-    +(st.tot&&st.exp<st.tot?'<div class="hint" style="color:#8a6d1a;margin-top:6px">清理需先导出：该月还有 '+(st.tot-st.exp)+' 张未导出</div>':'');
-}
-async function doExportMonth(){
-  var m=window._expM,zip=new JSZip(),files=[],n=0;
-  loading('正在打包 0 张…');
-  try{
-    for(var si=0;si<(DATA.subs||[]).length;si++){
-      var s=DATA.subs[si];if(subMonth(s)!==m)continue;
-      var p=projByCode(s.p),pt=null;(DATA.parts||[]).forEach(function(x){if(x.id===s.part)pt=x});
-      var folder=[p?p.name:s.p,pt?pt.name:s.part,s.item].map(function(x){return String(x).replace(/[\\/:*?"<>|]/g,'_')}).join('/');
-      for(var pi=0;pi<(s.ph||[]).length;pi++){
-        var x=s.ph[pi];
-        try{
-          var r=await fetch(location.origin+'/'+REPO+'/'+x.f);
-          var bl=await r.blob();
-          zip.folder(folder).file(x.f.split('/').pop(),bl);
-          files.push(x.f);files.push(x.t);n++;
-          loading('正在打包 '+n+' 张…');
-        }catch(e){}
-      }
-    }
-    if(!n){loading();toast('该月没有可导出的照片');return}
-    var blob=await zip.generateAsync({type:'blob'});
-    var a=document.createElement('a');
-    a.href=URL.createObjectURL(blob);
-    a.download='底线照片_'+m+'.zip';a.click();
-    await saveData(function(o){o.explog=o.explog||[];o.explog.push({m:m,ts:nowStr(),count:n,by:'分公司监管端',files:files})},'导出照片 '+m+' '+n+'张');
-    loading();toast('✅ 已导出 '+n+' 张并记录');
-    renderExpClean();renderWall();
-  }catch(e){loading();toast('导出失败：'+esc(e.message||e))}
-}
-async function doCleanMonth(){
-  var m=window._expM,st=monthStats(m);
-  if(!st.tot||st.exp<st.tot){toast('该月还有未导出的照片，不能清理');return}
-  if(!confirm('将删除 '+m+' 月全部 '+st.tot+' 张已导出照片（含缩略图），删除后不可恢复。确定？'))return;
-  loading('正在清理 0 张…');
-  var del=0;
-  try{
-    for(var si=0;si<(DATA.subs||[]).length;si++){
-      var s=DATA.subs[si];if(subMonth(s)!==m||!(s.ph||[]).length)continue;
-      for(var pi=0;pi<s.ph.length;pi++){
-        var x=s.ph[pi];
-        if(!exportedSet()[x.f])continue;
-        try{await ghDel(x.f,'clean exported');await ghDel(x.t,'clean exported thumb');}catch(e){}
-        del++;
-        loading('正在清理 '+del+' 张…');
-      }
-      s.ph=[];
-    }
-    await saveData(function(o){},'清理 '+m+' 已导出照片 '+del+'张');
-    loading();toast('✅ 已清理 '+del+' 张');
-    renderExpClean();renderWall();
-  }catch(e){loading();toast('清理失败：'+esc(e.message||e))}
-}
-/* 项目端导出（仅本项目，不写导出记录，不可清理） */
-async function projExport(){
-  var ms={};(DATA.subs||[]).forEach(function(s){if(s.p===CUR_PROJ){var m=subMonth(s);if(m)ms[m]=1}});
-  var list=Object.keys(ms).sort().reverse();
-  if(!list.length){toast('本项目暂无照片');return}
-  var m=prompt('输入要导出的月份（格式 '+list[0]+'）。可选月份：'+list.join('、'),'');
-  if(m===null)return;
-  m=(m||'').trim();
-  if(list.indexOf(m)<0){toast('月份格式不对，可选：'+list.join('、'));return}
-  var zip=new JSZip(),n=0;
-  loading('正在打包 0 张…');
-  try{
-    for(var si=0;si<(DATA.subs||[]).length;si++){
-      var s=DATA.subs[si];if(s.p!==CUR_PROJ||subMonth(s)!==m)continue;
-      var pt=null;(DATA.parts||[]).forEach(function(x){if(x.id===s.part)pt=x});
-      var folder=[pt?pt.name:s.part,s.item].map(function(x){return String(x).replace(/[\\/:*?"<>|]/g,'_')}).join('/');
-      for(var pi=0;pi<(s.ph||[]).length;pi++){
-        var x=s.ph[pi];
-        try{var r=await fetch(location.origin+'/'+REPO+'/'+x.f);var bl=await r.blob();
-          zip.folder(folder).file(x.f.split('/').pop(),bl);n++;loading('正在打包 '+n+' 张…');}catch(e){}
-      }
-    }
-    if(!n){loading();toast('该月没有照片');return}
-    var blob=await zip.generateAsync({type:'blob'});
-    var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='底线照片_'+m+'.zip';a.click();
-    loading();toast('✅ 已导出 '+n+' 张');
-  }catch(e){loading();toast('导出失败：'+esc(e.message||e))}
-}
-
 function renderBatchList(){
   var html='';
   (DATA.batches||[]).slice().reverse().forEach(function(b){
@@ -1304,7 +1229,7 @@ function copyUrge(){
     if(!pts.length){miss++;lines.push((miss)+'. '+p.name+'（未添加工程部位）');return}
     pts.forEach(function(pt){
       var lack=[];
-      items.forEach(function(it){var s=null;subs.forEach(function(x){if(x.p===p.code&&x.part===pt.id&&x.item===it)s=x});if(!s||s.st==='redo'||s.st==='p_redo')lack.push(it+((s&&(s.st==='redo'||s.st==='p_redo'))?'(重传)':''))});
+      items.forEach(function(it){var s=null;subs.forEach(function(x){if(x.p===p.code&&x.part===pt.id&&x.item===it)s=x});var na=naOf(b.id,p.code,pt.id,it);if(na&&na.st!=='na_redo')return;if(!s||s.st==='redo'||s.st==='p_redo')lack.push(it+((s&&(s.st==='redo'||s.st==='p_redo'))?'(重传)':''+((!s&&na)?'(申请驳回)':'')))});
       if(lack.length){miss++;lines.push((miss)+'. '+p.name+' · '+pt.name+'（缺：'+lack.join('、')+'）')}
     });
   });
@@ -1319,7 +1244,7 @@ function exportCSV(){
     (DATA.parts||[]).filter(function(x){return x.proj===p.code}).forEach(function(pt){
       items.forEach(function(it){
         var s=null;subs.forEach(function(x){if(x.p===p.code&&x.part===pt.id&&x.item===it)s=x});
-        if(!s)return;
+        if(!s){var na=naOf(b.id,p.code,pt.id,it);if(na)rows.push([p.name,pt.name,pt.pour||'',it,0,na.ts,stName(na.st),'',na.rv||'','不涉及']);return}
         var st=stName(s.st);
         rows.push([p.name,pt.name,pt.pour||'',it,(s.ph||[]).length,s.ts,st,s.note||'',s.rv||'',(s.ph||[]).map(function(x){return location.origin+'/'+REPO+'/'+x.f}).join(' ')]);
       });
