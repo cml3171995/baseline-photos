@@ -127,7 +127,7 @@ textarea.inp:focus,input.inp:focus{border-color:var(--blue)}
 .dg.redo{background:linear-gradient(135deg,#e05a55,#d64541);color:#fff}
 .dg:active{opacity:.8}
 .dg.pok{background:linear-gradient(135deg,#5fc493,#3ba877)}
-.dg.none{background:#fff;border:2px dashed #b6c4d6;color:#a9b8c9}
+.dg.none{background:#fff;border:2px dashed #98a8bd;color:#8a97a8;font-size:12px;font-weight:700}
 .dg.pend{background:linear-gradient(135deg,#4a90d9,#2f6fbb)}
 .badge.pok{background:#e5f3ec;color:#2c8c62}
 .badge.na{background:#e3ecf5;color:#5b7a99}
@@ -992,7 +992,7 @@ function renderSH(){
     items.forEach(function(it){
       var s=null;subs.forEach(function(x){if(x.p===CUR_PROJ&&x.part===pt.id&&x.item===it)s=x});
       var oc='openDetail(\''+esc(CUR_PROJ)+'\',\''+esc(pt.id)+'\',\''+esc(it)+'\')';
-      if(!s){cells+='<div class="dg none" onclick="'+oc+'">·</div>';return}
+      if(!s){cells+='<div class="dg none" onclick="'+oc+'">未</div>';return}
       if(s.st==='pending'){np++;cells+='<div class="dg pend" onclick="'+oc+'">!</div>'}
       else if(s.st==='p_ok'){npo++;cells+='<div class="dg pok" onclick="'+oc+'">✓</div>'}
       else if(s.st==='ok'){no++;cells+='<div class="dg ok" onclick="'+oc+'">✓</div>'}
