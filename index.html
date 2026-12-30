@@ -127,6 +127,7 @@ textarea.inp:focus,input.inp:focus{border-color:var(--blue)}
 .dg.redo{background:linear-gradient(135deg,#e05a55,#d64541);color:#fff}
 .dg:active{opacity:.8}
 .dg.pok{background:linear-gradient(135deg,#5fc493,#3ba877)}
+.dg.none{background:#fff;border:2px dashed #b6c4d6;color:#a9b8c9}
 .dg.pend{background:linear-gradient(135deg,#4a90d9,#2f6fbb)}
 .badge.pok{background:#e5f3ec;color:#2c8c62}
 .badge.na{background:#e3ecf5;color:#5b7a99}
@@ -985,12 +986,13 @@ function enterSH(){
 function renderSH(){
   var b=activeBatch()||{},items=allItems(b),subs=batchSubs(b.id||''),parts=partsOfProj(CUR_PROJ);
   var np=0,npo=0,no=0,nr=0,html='';
+  html='<div style="font-size:12px;color:#8a97a8;margin:2px 2px 10px;display:flex;gap:10px;flex-wrap:wrap"><span><span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:linear-gradient(135deg,#1fae6a,#189a58)"></span> 已合格</span><span><span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:linear-gradient(135deg,#4a90d9,#2f6fbb)"></span> 已上报·待审核</span><span><span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:#fff;border:2px dashed #b6c4d6"></span> 未上传</span><span><span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:linear-gradient(135deg,#e05a55,#d64541)"></span> 需重传</span><span><span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:linear-gradient(135deg,#7d97b5,#5f7b99)"></span> 不涉及</span></div>';
   parts.forEach(function(pt){
     var cells='';
     items.forEach(function(it){
       var s=null;subs.forEach(function(x){if(x.p===CUR_PROJ&&x.part===pt.id&&x.item===it)s=x});
       var oc='openDetail(\''+esc(CUR_PROJ)+'\',\''+esc(pt.id)+'\',\''+esc(it)+'\')';
-      if(!s){cells+='<div class="dg" onclick="'+oc+'">·</div>';return}
+      if(!s){cells+='<div class="dg none" onclick="'+oc+'">·</div>';return}
       if(s.st==='pending'){np++;cells+='<div class="dg pend" onclick="'+oc+'">!</div>'}
       else if(s.st==='p_ok'){npo++;cells+='<div class="dg pok" onclick="'+oc+'">✓</div>'}
       else if(s.st==='ok'){no++;cells+='<div class="dg ok" onclick="'+oc+'">✓</div>'}
