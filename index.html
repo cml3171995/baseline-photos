@@ -359,6 +359,7 @@ footer{text-align:center;color:var(--tx3);font-size:11.5px;padding:18px 14px 0;l
 <div class="mask" id="mHlUp"><div class="sheet sheetWrap">
   <button class="xClose" onclick="closeHlUp()">✕</button>
   <h3>上传项目亮点</h3><div class="shSub">照片自动附加项目名与日期水印</div>
+  <div id="hlProjWrap" style="display:none"><div class="fieldLab">所属项目</div><select class="inp" id="hlProj"></select></div>
   <div class="fieldLab">所属月份</div>
   <input type="month" class="inp" id="hlMonth">
   <div class="fieldLab">亮点说明（必填，描述照片内容）</div>
@@ -597,6 +598,7 @@ async function saveData(mut,msg){
   var mp=h.match(/p=([A-Za-z0-9]+)/);
   if(mp){sessionStorage.setItem('dx_prefill',mp[1])}
   init();
+  if(h.indexOf('hl=1')>-1){var t=setInterval(function(){if(DATA&&ROLE){clearInterval(t);setTimeout(openHl,400)}},400);setTimeout(function(){clearInterval(t)},15000)}
 })();
 async function init(){
   var sr=sessionStorage.getItem('dx_role');
@@ -854,11 +856,11 @@ async function submitUpload(){
 
 /* ============ 项目亮点 ============ */
 var HL={files:[]}
-function hlAll(){return DATA.hl||[]}
+function hlAll(){return (DATA&&DATA.hl)||[]}
 function openHl(){
   var mine=(ROLE==='up')?hlAll().filter(function(x){return x.p===CUR_PROJ}):hlAll();
-  $('hlSub').textContent=(ROLE==='up')?((projByCode(CUR_PROJ)||{}).name||CUR_PROJ)+' · 各月亮点照片与说明':'各项目亮点照片与说明（按月）';
-  if(ROLE==='up')$('hlAddBtn').style.display='block';else $('hlAddBtn').style.display='none';
+  $('hlSub').textContent=(ROLE==='up')?((projByCode(CUR_PROJ)||{}).name||CUR_PROJ)+' · 各月亮点照片与说明':(ROLE==='admin'||ROLE==='sh'?'各项目亮点照片与说明（按月）· 监管端可代项目上传':'各项目亮点照片与说明（按月）');
+  (ROLE==='up'||ROLE==='admin'||ROLE==='sh')?$('hlAddBtn').style.display='block':$('hlAddBtn').style.display='none';
   var html='';
   if(!mine.length){
     html='<div class="empty"><div class="big">✨</div>暂无亮点照片<br>'+(ROLE==='up'?'点击下方按钮上传第一个月亮点':'各项目上传后在此展示')+'</div>';
@@ -881,8 +883,9 @@ function openHlViewer(id,idx){
   $('vFoot').innerHTML='';vRender();$('viewer').classList.add('show');
 }
 function openHlUp(){
-  if(ROLE!=='up')return;
+  if(ROLE!=='up'&&ROLE!=='admin'&&ROLE!=='sh')return;
   var d=new Date(),m=d.getFullYear()+'-'+(d.getMonth()+1<10?'0':'')+(d.getMonth()+1);
+  if(ROLE==='admin'||ROLE==='sh'){$('hlProjWrap').style.display='block';$('hlProj').innerHTML=(DATA.projects||[]).map(function(x){return '<option value="'+esc(x.code)+'">'+esc(x.name||x.code)+'</option>'}).join('')}else{$('hlProjWrap').style.display='none'}
   $('hlMonth').value=m;$('hlDesc').value='';$('hlPrev').innerHTML='';$('hlSel').style.display='block';$('hlMore').style.display='none';
   HL={files:[]};$('hlSubmit').disabled=false;$('hlSubmit').textContent='提交亮点';
   hideMask('mHl');showMask('mHlUp');
@@ -910,7 +913,9 @@ async function submitHl(){
   if(!HL.files.length){toast('请先拍摄或选择照片');return}
   var btn=$('hlSubmit');btn.disabled=true;
   try{
-    var p=projByCode(CUR_PROJ);
+    var HP=(ROLE==='up')?CUR_PROJ:$('hlProj').value;
+    if(!HP){toast('请选择所属项目');btn.disabled=false;btn.textContent='提交亮点';return}
+    var p=projByCode(HP);
     btn.textContent='处理照片…';
     var outs=[];
     for(var i=0;i<HL.files.length;i++){
@@ -927,7 +932,7 @@ async function submitHl(){
     }
     btn.textContent='保存记录…';
     await saveData(function(o){
-      o.hl=o.hl||[];o.hl.push({id:id,p:CUR_PROJ,month:month,desc:desc,ph:ph,ts:nowStr()});
+      o.hl=o.hl||[];o.hl.push({id:id,p:HP,month:month,desc:desc,ph:ph,ts:nowStr()});
     },'上传项目亮点 '+((p||{}).name||CUR_PROJ)+' '+month);
     toast('✅ 亮点上传成功');closeHlUp();openHl();
   }catch(e){
